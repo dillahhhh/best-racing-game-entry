@@ -4,7 +4,7 @@
 // game really looks like and the same seed always gives the same frame.
 import { STEP } from './config.js';
 import { cornerSpeed, EVENT_FINISH, PHASE_FINISHED, PHASE_RACING } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { SCREEN_COVER, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 2;
 const COVER_SECONDS = 17.5;
@@ -60,5 +60,7 @@ export function stageShot(name, world) {
     if (world.state.phase === PHASE_RACING && world.state.player.finished) break;
   }
   const over = world.state.phase === PHASE_FINISHED;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.player.bestLapMs };
+  if (over) return { screen: SCREEN_OVER, best: world.state.player.bestLapMs };
+  if (name === 'cover') return { screen: SCREEN_COVER, best: world.state.player.bestLapMs };
+  return { screen: SCREEN_PLAY, best: world.state.player.bestLapMs };
 }

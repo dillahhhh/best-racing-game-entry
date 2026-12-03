@@ -6,6 +6,7 @@ import { PHASE_COUNTDOWN, PHASE_FINISHED, PHASE_RACING } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
+export const SCREEN_COVER = 'cover';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
@@ -41,12 +42,27 @@ export function createRenderer(canvas) {
       const scale = Math.min(VIEW_WIDTH / trackBounds.w, VIEW_HEIGHT / trackBounds.h) * 0.94;
       return { x: trackBounds.x + trackBounds.w / 2, y: trackBounds.y + trackBounds.h / 2, scale, angle: 0 };
     }
+    if (screen === SCREEN_COVER) {
+      // Hero frame: sit on the pack, not the whole map. Centre the player
+      // with the two nearest rivals and pull in close, so the cars read at
+      // thumbnail size and the road fills the frame instead of a thin strip.
+      const others = state.cars.filter((c) => c !== player)
+        .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y));
+      const pack = [player, others[0], others[1]];
+      const cx = pack.reduce((s, c) => s + c.x, 0) / 3;
+      const cy = pack.reduce((s, c) => s + c.y, 0) / 3;
+      return { x: cx, y: cy + 40, scale: 1.42, angle: 0 };
+    }
     const speed = Math.abs(player.speed);
     const zoom = 1.02 - Math.min(0.14, speed / 4200);
     const look = 90 + speed * 0.12;
+    // A whisper of shake while boosting or just after a bump: speed you can
+    // feel, without ever moving the frame enough to lose the road.
+    const shaking = player.boostLeft > 0 || player.bumpFlash > 0;
+    const shake = shaking ? 2.5 : 0;
     return {
-      x: player.x + Math.cos(player.angle) * look,
-      y: player.y + Math.sin(player.angle) * look,
+      x: player.x + Math.cos(player.angle) * look + Math.sin(time * 47) * shake,
+      y: player.y + Math.sin(player.angle) * look + Math.cos(time * 53) * shake,
       scale: zoom,
       angle: 0,
     };
@@ -94,6 +110,14 @@ export function createRenderer(canvas) {
       ctx.fillRect(left, wy, right - left, 5);
       ctx.fillStyle = i % 2 ? PALETTE.sea : PALETTE.seaDeep;
       void off;
+    }
+    // Sunset glitter: the low sun lays gold streaks across the water.
+    ctx.fillStyle = 'rgba(255, 196, 96, 0.30)';
+    for (let i = 0; i < 4; i += 1) {
+      const gy = 2182 + i * 46;
+      const gw = (right - left) * (0.30 + 0.10 * (i % 2));
+      const gx = left + (right - left - gw) * ((i * 0.37) % 1);
+      ctx.fillRect(gx, gy, gw, 4);
     }
     // Foam where the waves meet the sand.
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
@@ -172,13 +196,20 @@ export function createRenderer(canvas) {
         ctx.fillRect(cx - cell / 2, cy - cell / 2, cell, cell);
       }
     }
-    // Nitro pads: glowing cyan chevrons on the road.
+    // Nitro pads: a ready pad glows cyan with a white core so its state
+    // reads at a glance; a spent one sits dark and flat until it re-arms.
     for (const pad of state.pads) {
-      const active = state.raceMs < pad.takenUntil;
+      const spent = state.raceMs < pad.takenUntil;
       ctx.save();
       ctx.translate(pad.x, pad.y);
       ctx.rotate(state.track.samples[pad.index].angle);
-      ctx.fillStyle = active ? 'rgba(64,224,255,0.25)' : 'rgba(64,224,255,0.9)';
+      if (!spent) {
+        ctx.shadowColor = 'rgba(64,224,255,0.9)';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = 'rgba(64,224,255,0.95)';
+      } else {
+        ctx.fillStyle = 'rgba(96,116,132,0.35)';
+      }
       ctx.beginPath();
       ctx.moveTo(-22, -26); ctx.lineTo(0, -6); ctx.lineTo(-22, 14);
       ctx.lineTo(-22, -6); ctx.lineTo(-8, -6); ctx.closePath();
@@ -187,6 +218,18 @@ export function createRenderer(canvas) {
       ctx.moveTo(2, -26); ctx.lineTo(24, -6); ctx.lineTo(2, 14);
       ctx.lineTo(2, -6); ctx.lineTo(16, -6); ctx.closePath();
       ctx.fill();
+      if (!spent) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath();
+        ctx.moveTo(-14, -16); ctx.lineTo(0, -6); ctx.lineTo(-14, 4);
+        ctx.lineTo(-14, -6); ctx.lineTo(-6, -6); ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(4, -16); ctx.lineTo(18, -6); ctx.lineTo(4, 4);
+        ctx.lineTo(4, -6); ctx.lineTo(12, -6); ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -194,9 +237,9 @@ export function createRenderer(canvas) {
   function drawTrees(state, camera) {
     for (const tree of state.trees) {
       if (tree.x < camera.x - 800 || tree.x > camera.x + 800 || tree.y < camera.y - 500 || tree.y > camera.y + 500) continue;
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillStyle = 'rgba(0,0,0,0.20)';
       ctx.beginPath();
-      ctx.ellipse(tree.x + 8, tree.y + 10, tree.size, tree.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.ellipse(tree.x + 16, tree.y + 12, tree.size * 1.15, tree.size * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = PALETTE.trunk;
       ctx.lineWidth = 4;
@@ -262,10 +305,10 @@ export function createRenderer(canvas) {
   function drawCar(car, time) {
     ctx.save();
     ctx.translate(car.x, car.y);
-    // Soft shadow, offset south-east by the high sun.
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    // Long shadow, thrown east by the low evening sun.
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath();
-    ctx.ellipse(6, 8, 26, 15, car.angle, 0, Math.PI * 2);
+    ctx.ellipse(15, 11, 30, 15, car.angle, 0, Math.PI * 2);
     ctx.fill();
     ctx.rotate(car.angle);
     const d = car.driver;
@@ -324,6 +367,17 @@ export function createRenderer(canvas) {
       ctx.lineTo(-l / 2 - 4, 4);
       ctx.closePath();
       ctx.fill();
+    }
+    // Dust kicked up behind a boosting car.
+    if (car.boostLeft > 0) {
+      for (let i = 0; i < 3; i += 1) {
+        const bx = -l / 2 - 10 - i * 14 - Math.sin(time * 9 + i * 2.4) * 4;
+        const by = ((i - 1) * 12) + Math.cos(time * 7 + i * 1.9) * 3;
+        ctx.fillStyle = `rgba(232, 213, 160, ${0.5 - i * 0.13})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, 5 + i * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
     // Bump flash ring and the player's marker arrow.
@@ -474,7 +528,7 @@ export function createRenderer(canvas) {
       ctx.fillText('OFF TRACK — SLOWING DOWN', VIEW_WIDTH / 2, VIEW_HEIGHT - 130);
     }
     // Centre message (countdown, lap calls, finish).
-    if (state.message && state.raceMs < state.messageUntil && screen === SCREEN_PLAY) {
+    if (state.message && state.raceMs < state.messageUntil && (screen === SCREEN_PLAY || screen === SCREEN_COVER)) {
       ctx.fillStyle = PALETTE.hudAccent;
       ctx.font = 'bold 44px Arial, sans-serif';
       ctx.textAlign = 'center';
@@ -501,7 +555,7 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
     // Speed streaks at full tilt: the frame itself shows the speed.
-    if (Math.abs(player.speed) > 430 && screen === SCREEN_PLAY) {
+    if (Math.abs(player.speed) > 430 && (screen === SCREEN_PLAY || screen === SCREEN_COVER)) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 2;
       for (let i = 0; i < 10; i += 1) {
@@ -520,13 +574,19 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, time) {
-    // Dim the track a touch, then the title card.
-    ctx.fillStyle = 'rgba(10, 24, 34, 0.42)';
+    // Dim the track well down, heaviest at the bottom where the hints sit,
+    // so no road, car or chevron ever fights the text.
+    ctx.fillStyle = 'rgba(10, 24, 34, 0.60)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    const shade = ctx.createLinearGradient(0, 400, 0, VIEW_HEIGHT);
+    shade.addColorStop(0, 'rgba(10, 24, 34, 0)');
+    shade.addColorStop(1, 'rgba(10, 24, 34, 0.45)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 400, VIEW_WIDTH, VIEW_HEIGHT - 400);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
     ctx.font = 'bold 26px Arial, sans-serif';
-    ctx.fillText('MAKE.FUN  •  BEST RACING GAME', VIEW_WIDTH / 2, 118);
+    ctx.fillText('RACE THE GOLDEN HOUR', VIEW_WIDTH / 2, 118);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 84px Arial, sans-serif';
     ctx.strokeStyle = 'rgba(12,20,28,0.9)';
@@ -557,7 +617,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#d7e6f0';
     ctx.font = '15px Arial, sans-serif';
     ctx.fillText('Drive: ↑ ↓ ← → or WASD   •   Nitro: SHIFT   •   Pause: P', VIEW_WIDTH / 2, 592);
-    ctx.fillText('Brake early for the hairpin. Cut the S-curves. Mind the bridge.', VIEW_WIDTH / 2, 618);
+    ctx.fillText('Brake early for the hairpin. Cut the S-curves. Hug the coast.', VIEW_WIDTH / 2, 618);
     if (state.bestMs > 0) {
       ctx.fillStyle = '#ffd94d';
       ctx.font = 'bold 16px Arial, sans-serif';
@@ -578,7 +638,7 @@ export function createRenderer(canvas) {
   }
 
   function drawOver(state) {
-    ctx.fillStyle = 'rgba(10, 24, 34, 0.55)';
+    ctx.fillStyle = 'rgba(10, 24, 34, 0.72)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
@@ -588,7 +648,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 52px Arial, sans-serif';
     ctx.fillText(winner && winner.driver.isPlayer ? 'YOU WIN!' : `${winner ? winner.driver.name : ''} WINS`, VIEW_WIDTH / 2, 162);
-    panel(VIEW_WIDTH / 2 - 300, 196, 600, 60 + state.standings.length * 44);
+    panel(VIEW_WIDTH / 2 - 300, 196, 600, 60 + state.standings.length * 44 + 52);
     ctx.textAlign = 'left';
     state.standings.forEach((car, i) => {
       const y = 196 + 40 + i * 44;
@@ -605,11 +665,19 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'left';
     });
     const bestCar = [...state.cars].sort((a, b) => (a.bestLapMs || Infinity) - (b.bestLapMs || Infinity))[0];
+    // Fastest lap lives inside the panel now, under a divider, not floating
+    // outside it above the empty space it used to leave behind.
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(VIEW_WIDTH / 2 - 278, 196 + 60 + state.standings.length * 44 + 10);
+    ctx.lineTo(VIEW_WIDTH / 2 + 278, 196 + 60 + state.standings.length * 44 + 10);
+    ctx.stroke();
     ctx.fillStyle = '#ffd94d';
     ctx.font = 'bold 19px Arial, sans-serif';
     ctx.textAlign = 'center';
     if (bestCar && bestCar.bestLapMs > 0) {
-      ctx.fillText(`FASTEST LAP  ${bestCar.driver.name}  ${formatMs(bestCar.bestLapMs)}`, VIEW_WIDTH / 2, 196 + 60 + state.standings.length * 44 + 30);
+      ctx.fillText(`FASTEST LAP  ${bestCar.driver.name}  ${formatMs(bestCar.bestLapMs)}`, VIEW_WIDTH / 2, 196 + 60 + state.standings.length * 44 + 38);
     }
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 24px Arial, sans-serif';
@@ -625,12 +693,20 @@ export function createRenderer(canvas) {
     ctx.translate(-camera.x, -camera.y);
     drawScenery(state, camera, time);
     drawTrack(state);
-    drawGrandstand(state);
+    if (screen !== SCREEN_TITLE && screen !== SCREEN_COVER) drawGrandstand(state);
     drawSkidsAndParticles(state);
     drawTrees(state, camera);
     const cars = [...state.cars].sort((a, b) => (a.driver.isPlayer ? 1 : 0) - (b.driver.isPlayer ? 1 : 0));
     for (const car of cars) drawCar(car, time);
     ctx.restore();
+    // Sunset grade: violet dusk overhead, warm gold low down, laid over the
+    // world only — the interface keeps its own colours.
+    const grade = ctx.createLinearGradient(0, 0, 0, VIEW_HEIGHT);
+    grade.addColorStop(0, 'rgba(124, 72, 160, 0.14)');
+    grade.addColorStop(0.55, 'rgba(255, 122, 48, 0.10)');
+    grade.addColorStop(1, 'rgba(255, 166, 66, 0.20)');
+    ctx.fillStyle = grade;
+    ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     if (screen === SCREEN_TITLE) drawTitle({ ...state, bestMs }, time);
     else if (screen === SCREEN_PAUSED) { drawHud(state, screen, time); drawPaused(); }
     else if (screen === SCREEN_OVER) drawOver(state);

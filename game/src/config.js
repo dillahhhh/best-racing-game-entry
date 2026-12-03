@@ -54,16 +54,17 @@ export const NITRO = {
   padsAt: [0.16, 0.52, 0.83],
 };
 
-// Daylight coast palette: bright grass, pale sand, turquoise sea, dark asphalt
-// with red-white curbs, so the road reads at a glance even shrunk to a stamp.
+// Golden-hour coast palette: warm olive grass, pale sand, deep teal sea,
+// dark asphalt with red-white curbs, so the road reads at a glance even
+// shrunk to a stamp — and the whole coast feels like sunset, not noon.
 export const PALETTE = {
-  grass: '#79c25a',
-  grassDark: '#6ab54e',
+  grass: '#7aa94f',
+  grassDark: '#6b9c46',
   sand: '#f2d492',
   sandDark: '#e8c67e',
-  sea: '#27a8c4',
-  seaDeep: '#1d8fb0',
-  lagoon: '#35b6cf',
+  sea: '#1f8fb8',
+  seaDeep: '#17779c',
+  lagoon: '#2ca6bd',
   asphalt: '#3d4450',
   asphaltDark: '#363c47',
   edgeLine: '#f4f6f8',
