@@ -51,18 +51,30 @@ export function createWorld(random) {
     return { x: s.x, y: s.y, index, takenUntil: 0 };
   });
   // Palm trees: seeded, kept clear of the road, the sea and the lagoon.
+  // The grove is dense enough to fill the infield, so a frame is never
+  // just empty grass.
   const trees = [];
-  for (let i = 0; i < 110; i += 1) {
+  for (let i = 0; i < 150; i += 1) {
     const x = 80 + random() * 3440;
     const y = 80 + random() * 1760;
     if (y > 1960) continue; // the beach and sea stay clear
     if (Math.hypot(x - 300, y - 1400) < 300) continue; // the lagoon
     const near = track.nearestGlobal(x, y);
-    if (near.distance < 150) continue;
+    if (near.distance < 160) continue;
     trees.push({ x, y, size: 15 + random() * 9, lean: random() * Math.PI * 2 });
   }
+  // Beach umbrellas on the sand, seeded so the beach reads as a beach.
+  const umbrellaColors = ['#ff5d5d', '#ffd94d', '#19c2b8', '#9b6bff', '#ff8a3c', '#f4f6f8'];
+  const umbrellas = [];
+  for (let i = 0; i < 10; i += 1) {
+    const x = 200 + random() * 3200;
+    const y = 2015 + random() * 110;
+    const near = track.nearestGlobal(x, y);
+    if (near.distance < 140) continue;
+    umbrellas.push({ x, y, size: 16 + random() * 6, color: umbrellaColors[i % umbrellaColors.length] });
+  }
   const state = {
-    track, cars, pads, trees,
+    track, cars, pads, trees, umbrellas,
     phase: PHASE_COUNTDOWN,
     countdown: 3.2, // 3, 2, 1, GO
     raceMs: 0,
@@ -111,11 +123,30 @@ export function createWorld(random) {
     if (marks.length > 420) marks.splice(0, marks.length - 420);
   }
 
-  function addParticles(x, y, count, color, speed) {
+  function addParticles(x, y, count, color, speed, size = 5) {
     for (let i = 0; i < count; i += 1) {
       const a = random() * Math.PI * 2;
       const v = speed * (0.4 + random() * 0.8);
-      state.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + random() * 0.4, color });
+      state.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + random() * 0.4, color, size });
+    }
+    if (state.particles.length > 300) state.particles.splice(0, state.particles.length - 300);
+  }
+
+  /** Tyre smoke behind a cornering car: seeded, so the same seed always
+   * draws the same frame. It trails from the rear wheels, opposite the
+   * car's motion, and hangs long enough to read in a still. */
+  function addSmoke(car) {
+    const back = car.x - Math.cos(car.angle) * 26;
+    const backY = car.y - Math.sin(car.angle) * 26;
+    const px = Math.cos(car.angle + Math.PI / 2);
+    const py = Math.sin(car.angle + Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const vx = -Math.cos(car.angle) * car.speed * 0.35 + (random() - 0.5) * 60;
+      const vy = -Math.sin(car.angle) * car.speed * 0.35 + (random() - 0.5) * 60;
+      state.particles.push({
+        x: back + px * side * 12, y: backY + py * side * 12,
+        vx, vy, life: 0.7 + random() * 0.4, color: '#d8cdb8', size: 8 + random() * 4,
+      });
     }
     if (state.particles.length > 300) state.particles.splice(0, state.particles.length - 300);
   }
@@ -154,12 +185,13 @@ export function createWorld(random) {
   function driveAi(car, dt) {
     const curve = track.maxCurveAhead(car.sampleIndex, 55);
     let wantSpeed = cornerSpeed(curve, car.driver.topSpeed) * car.driver.nerve;
-    // Rubber band: a rival far ahead eases off, one far behind pushes, so the
-    // field stays close for the whole race.
+    // Rubber band: a rival far ahead eases off, one far behind pushes, so
+    // the field stays close for the whole race and the finish is a fight,
+    // not a procession.
     const gap = state.player.progress - car.progress + (state.player.lap - car.lap) * track.count;
     if (!car.driver.isPlayer) {
-      if (gap < -120) wantSpeed *= 0.94;
-      else if (gap > 120) wantSpeed *= 1.05;
+      if (gap < -120) wantSpeed *= 0.95;
+      else if (gap > 120) wantSpeed *= 1.07;
     }
     // Do not ram the car ahead: lift to its speed and pull to the freer side.
     let avoid = 0;
@@ -196,10 +228,17 @@ export function createWorld(random) {
     const drifting = Math.abs(controls.steer) > 0.85 && Math.abs(car.speed) > 330;
     const steerRate = CAR.steerRate * speedFactor * (drifting ? CAR.driftSteer : 1);
     car.angle += controls.steer * steerRate * dt * Math.sign(car.speed || 1);
-    if (drifting && Math.abs(car.speed) > 200) {
+    // Cornering hard lays rubber and smoke even when the driver steers
+    // smoothly: lateral acceleration, not the steering input, decides.
+    // The autopilot never yanks the wheel, so this is what puts skid marks
+    // and smoke in a real race frame.
+    const curveHere = track.samples[car.sampleIndex].curve;
+    const latAccel = car.speed * car.speed * curveHere;
+    const cornering = latAccel > 420 && Math.abs(car.speed) > 300;
+    if (drifting || cornering) {
       car.skid = 0.12;
       addSkid(car);
-      if (Math.random() < 0.3) addParticles(car.x, car.y, 1, '#cfd6dd', 40);
+      if (random() < 0.55) addSmoke(car);
     }
     const nx = car.x + Math.cos(car.angle) * car.speed * dt;
     const ny = car.y + Math.sin(car.angle) * car.speed * dt;
@@ -278,8 +317,8 @@ export function createWorld(random) {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < 40 && dist > 0.01) {
-          const push = (40 - dist) / 2;
+        if (dist < 52 && dist > 0.01) {
+          const push = (52 - dist) / 2;
           const ux = dx / dist;
           const uy = dy / dist;
           a.x -= ux * push; a.y -= uy * push;

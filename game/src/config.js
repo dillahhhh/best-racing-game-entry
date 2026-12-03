@@ -22,19 +22,22 @@ export const TRACK = {
   ],
 };
 
-// The cars: the player plus three rivals, each with its own silhouette colour,
-// top speed and cornering nerve. Names and numbers are invented for this game.
+// The cars: the player plus three rivals, each with its own silhouette
+// (not just a colour), top speed and cornering nerve. Names and numbers
+// are invented for this game. The rivals are quick enough to keep the
+// field tight: a race that ends 4 seconds apart feels empty.
 export const DRIVERS = [
-  { name: 'YOU', fullName: 'You  •  #7 Sunny', number: 7, color: '#ffc233', dark: '#c78d00', topSpeed: 565, accel: 430, grip: 1.0, nerve: 1.0, isPlayer: true },
-  { name: 'MIRA', fullName: 'Mira Sol  •  #12 Coral', number: 12, color: '#ff5d5d', dark: '#b32e2e', topSpeed: 552, accel: 415, grip: 0.99, nerve: 0.97, isPlayer: false },
-  { name: 'BIMO', fullName: 'Bimo Reef  •  #23 Teal', number: 23, color: '#19c2b8', dark: '#0a7d78', topSpeed: 560, accel: 425, grip: 1.0, nerve: 1.0, isPlayer: false },
-  { name: 'SARI', fullName: 'Sari Palm  •  #34 Violet', number: 34, color: '#9b6bff', dark: '#5f34b8', topSpeed: 545, accel: 405, grip: 0.98, nerve: 0.94, isPlayer: false },
+  { name: 'YOU', fullName: 'You  •  #7 Sunny', number: 7, color: '#ffc233', dark: '#c78d00', body: 'dart', topSpeed: 565, accel: 430, grip: 1.0, nerve: 1.0, isPlayer: true },
+  { name: 'MIRA', fullName: 'Mira Sol  •  #12 Coral', number: 12, color: '#ff5d5d', dark: '#b32e2e', body: 'muscle', topSpeed: 560, accel: 425, grip: 0.99, nerve: 1.0, isPlayer: false },
+  { name: 'BIMO', fullName: 'Bimo Reef  •  #23 Teal', number: 23, color: '#19c2b8', dark: '#0a7d78', body: 'wedge', topSpeed: 565, accel: 430, grip: 1.0, nerve: 1.0, isPlayer: false },
+  { name: 'SARI', fullName: 'Sari Palm  •  #34 Violet', number: 34, color: '#9b6bff', dark: '#5f34b8', body: 'fin', topSpeed: 555, accel: 420, grip: 0.98, nerve: 0.98, isPlayer: false },
 ];
 
 // How a car answers its driver: steering bite, braking, and what the grass costs.
+// The cars read at thumbnail size, so they are bigger than the old 46x24.
 export const CAR = {
-  length: 46,
-  width: 24,
+  length: 56,
+  width: 30,
   steerRate: 3.5,
   brake: 760,
   reverseTop: 170,
@@ -54,26 +57,30 @@ export const NITRO = {
   padsAt: [0.16, 0.52, 0.83],
 };
 
-// Golden-hour coast palette: warm olive grass, pale sand, deep teal sea,
-// dark asphalt with red-white curbs, so the road reads at a glance even
-// shrunk to a stamp — and the whole coast feels like sunset, not noon.
+// Golden-hour coast palette: the infield is sun-baked gold, not noon
+// green, so the sunset reads at a glance instead of through a thin grade
+// — pale cream beach, deep teal sea with gold glitter, dark warm asphalt
+// with red-white curbs, so the road reads even shrunk to a stamp.
 export const PALETTE = {
-  grass: '#7aa94f',
-  grassDark: '#6b9c46',
-  sand: '#f2d492',
-  sandDark: '#e8c67e',
-  sea: '#1f8fb8',
-  seaDeep: '#17779c',
-  lagoon: '#2ca6bd',
-  asphalt: '#3d4450',
-  asphaltDark: '#363c47',
+  grass: '#d2a95e',
+  grassDark: '#bd9850',
+  sand: '#f2d49a',
+  sandDark: '#e6c483',
+  sea: '#17779c',
+  seaDeep: '#12607f',
+  lagoon: '#2a9ab0',
+  asphalt: '#453f47',
+  asphaltDark: '#3b353d',
   edgeLine: '#f4f6f8',
   centreDash: '#ffd94d',
   curbRed: '#e5484d',
   curbWhite: '#f8f9fa',
   startBlack: '#14181d',
   startWhite: '#ffffff',
-  hudPanel: 'rgba(12, 20, 28, 0.72)',
+  sun: '#ff9a3c',
+  sunCore: '#ffd27a',
+  smoke: 'rgba(216, 205, 184, 0.55)',
+  hudPanel: 'rgba(12, 20, 28, 0.85)',
   hudText: '#ffffff',
   hudAccent: '#ffd94d',
   tree: '#2f9e4f',

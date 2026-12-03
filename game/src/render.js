@@ -1,7 +1,7 @@
 // Every pixel of Sunset Coast GP: the coast, the circuit, the cars and the
 // interface. The camera follows the player's car; the title screen pulls
 // back to show the whole track.
-import { NITRO, PALETTE, RACE_LAPS, TRACK, TRACK_HALF_WIDTH, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
+import { CAR, NITRO, PALETTE, RACE_LAPS, TRACK, TRACK_HALF_WIDTH, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
 import { PHASE_COUNTDOWN, PHASE_FINISHED, PHASE_RACING } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -101,6 +101,28 @@ export function createRenderer(canvas) {
     for (let x = Math.floor(left / 90) * 90; x < right; x += 90) {
       ctx.fillRect(x, 2010 + ((x * 7) % 40), 26, 5);
     }
+    // Beach umbrellas: small bright dots that make the sand a beach.
+    for (const u of state.umbrellas) {
+      if (u.x < left || u.x > right || u.y < top || u.y > bottom) continue;
+      ctx.fillStyle = 'rgba(60, 30, 10, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(u.x + 8, u.y + 7, u.size, u.size * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = u.color;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, u.size * 0.8, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(u.x, u.y);
+      ctx.lineTo(u.x, u.y - u.size * 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(u.x, u.y - u.size * 0.8);
+      ctx.lineTo(u.x + u.size * 0.5, u.y);
+      ctx.stroke();
+    }
     ctx.fillStyle = PALETTE.sea;
     ctx.fillRect(left, 2160, right - left, bottom - 2160);
     ctx.fillStyle = PALETTE.seaDeep;
@@ -111,13 +133,37 @@ export function createRenderer(canvas) {
       ctx.fillStyle = i % 2 ? PALETTE.sea : PALETTE.seaDeep;
       void off;
     }
+    // The low sun, sitting on the horizon over the sea, with a gold
+    // reflection column under it: the one thing that says sunset at a glance.
+    const sunX = 1800;
+    const sunY = 2150;
+    const glow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 190);
+    glow.addColorStop(0, 'rgba(255, 170, 80, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 170, 80, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sunX - 190, sunY - 190, 380, 380);
+    ctx.fillStyle = PALETTE.sun;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.sunCore;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+    ctx.fill();
     // Sunset glitter: the low sun lays gold streaks across the water.
-    ctx.fillStyle = 'rgba(255, 196, 96, 0.30)';
+    ctx.fillStyle = 'rgba(255, 196, 96, 0.45)';
     for (let i = 0; i < 4; i += 1) {
       const gy = 2182 + i * 46;
       const gw = (right - left) * (0.30 + 0.10 * (i % 2));
       const gx = left + (right - left - gw) * ((i * 0.37) % 1);
       ctx.fillRect(gx, gy, gw, 4);
+    }
+    // A gold reflection column under the sun, shimmering with the waves.
+    ctx.fillStyle = 'rgba(255, 190, 90, 0.35)';
+    for (let i = 0; i < 6; i += 1) {
+      const ry = 2170 + i * 34;
+      const rw = 70 - i * 6 + Math.sin(time * 1.1 + i * 1.4) * 8;
+      ctx.fillRect(sunX - rw / 2, ry, rw, 6);
     }
     // Foam where the waves meet the sand.
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
@@ -181,18 +227,20 @@ export function createRenderer(canvas) {
     for (let i = 1; i <= count; i += 1) ctx.lineTo(samples[i % count].x, samples[i % count].y);
     ctx.stroke();
     ctx.setLineDash([]);
-    // The chequered start/finish line: two rows of squares across the road.
+    // The chequered start/finish line: three rows of big squares across
+    // the whole road, so it reads from any camera distance — this is the
+    // line every lap starts and ends on.
     const s0 = samples[0];
     const nx = Math.cos(s0.angle + Math.PI / 2);
     const ny = Math.sin(s0.angle + Math.PI / 2);
     const tx = Math.cos(s0.angle);
     const ty = Math.sin(s0.angle);
-    const cell = 14;
-    for (let r = -4; r < 4; r += 1) {
-      for (let c = 0; c < 2; c += 1) {
+    const cell = 16;
+    for (let r = -3; r < 4; r += 1) {
+      for (let c = 0; c < 3; c += 1) {
         ctx.fillStyle = (r + c) % 2 === 0 ? PALETTE.startWhite : PALETTE.startBlack;
-        const cx = s0.x + nx * r * cell + tx * (c - 0.5) * cell;
-        const cy = s0.y + ny * r * cell + ty * (c - 0.5) * cell;
+        const cx = s0.x + nx * r * cell + tx * (c - 1) * cell;
+        const cy = s0.y + ny * r * cell + ty * (c - 1) * cell;
         ctx.fillRect(cx - cell / 2, cy - cell / 2, cell, cell);
       }
     }
@@ -237,9 +285,11 @@ export function createRenderer(canvas) {
   function drawTrees(state, camera) {
     for (const tree of state.trees) {
       if (tree.x < camera.x - 800 || tree.x > camera.x + 800 || tree.y < camera.y - 500 || tree.y > camera.y + 500) continue;
-      ctx.fillStyle = 'rgba(0,0,0,0.20)';
+      // Long shadow, thrown east by the low evening sun — twice as long as
+      // it is wide, so the low light reads even without the sun in frame.
+      ctx.fillStyle = 'rgba(70, 30, 5, 0.30)';
       ctx.beginPath();
-      ctx.ellipse(tree.x + 16, tree.y + 12, tree.size * 1.15, tree.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.ellipse(tree.x + 30, tree.y + 18, tree.size * 1.9, tree.size * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = PALETTE.trunk;
       ctx.lineWidth = 4;
@@ -296,7 +346,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = p.color;
       ctx.globalAlpha = Math.max(0, p.life * 1.6);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size ?? 5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -305,15 +355,16 @@ export function createRenderer(canvas) {
   function drawCar(car, time) {
     ctx.save();
     ctx.translate(car.x, car.y);
-    // Long shadow, thrown east by the low evening sun.
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    // Long shadow, thrown east by the low evening sun — two to three times
+    // as long as the car is wide, warm brown, so the low light reads.
+    ctx.fillStyle = 'rgba(70, 25, 5, 0.32)';
     ctx.beginPath();
-    ctx.ellipse(15, 11, 30, 15, car.angle, 0, Math.PI * 2);
+    ctx.ellipse(26, 17, 40, 17, car.angle, 0, Math.PI * 2);
     ctx.fill();
     ctx.rotate(car.angle);
     const d = car.driver;
-    const w = 24;
-    const l = 46;
+    const w = CAR.width;
+    const l = CAR.length;
     // Wheels.
     ctx.fillStyle = '#14181d';
     roundRect(ctx, -l / 2 + 2, -w / 2 - 5, 12, 7, 2); ctx.fill();
@@ -324,22 +375,82 @@ export function createRenderer(canvas) {
     ctx.fillStyle = d.dark;
     ctx.fillRect(-l / 2 - 4, -w / 2 - 2, 6, w + 4);
     ctx.fillRect(l / 2 - 2, -w / 2 + 2, 5, w - 4);
-    // Body: nose, cockpit, engine cover.
+    // Body: each driver has its own silhouette, so the cars read apart
+    // even in a stamp — a dart, a boxy muscle car, a wedge, a fin.
     ctx.fillStyle = d.color;
-    ctx.beginPath();
-    ctx.moveTo(-l / 2 + 4, -w / 2 + 3);
-    ctx.lineTo(l / 2 - 12, -w / 2 + 1);
-    ctx.lineTo(l / 2, -w / 4);
-    ctx.lineTo(l / 2, w / 4);
-    ctx.lineTo(l / 2 - 12, w / 2 - 1);
-    ctx.lineTo(-l / 2 + 4, w / 2 - 3);
-    ctx.quadraticCurveTo(-l / 2 - 2, 0, -l / 2 + 4, -w / 2 + 3);
-    ctx.fill();
-    // Centre stripe and number.
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillRect(-l / 2 + 6, -2, l - 16, 4);
+    if (d.body === 'muscle') {
+      // Boxy muscle car: flat nose, straight sides, wide stance.
+      ctx.beginPath();
+      ctx.moveTo(-l / 2 + 2, -w / 2 + 2);
+      ctx.lineTo(l / 2 - 4, -w / 2 + 2);
+      ctx.lineTo(l / 2, -w / 2 + 8);
+      ctx.lineTo(l / 2, w / 2 - 8);
+      ctx.lineTo(l / 2 - 4, w / 2 - 2);
+      ctx.lineTo(-l / 2 + 2, w / 2 - 2);
+      ctx.closePath();
+      ctx.fill();
+      // Twin stripes down the middle.
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(-l / 2 + 8, -6, l - 18, 4);
+      ctx.fillRect(-l / 2 + 8, 2, l - 18, 4);
+    } else if (d.body === 'wedge') {
+      // Angular wedge: straight diagonal flanks, flat front, side skirts.
+      ctx.beginPath();
+      ctx.moveTo(-l / 2 + 2, -w / 2 + 6);
+      ctx.lineTo(l / 2 - 16, -w / 2);
+      ctx.lineTo(l / 2, -w / 4);
+      ctx.lineTo(l / 2, w / 4);
+      ctx.lineTo(l / 2 - 16, w / 2);
+      ctx.lineTo(-l / 2 + 2, w / 2 - 6);
+      ctx.closePath();
+      ctx.fill();
+      // Side skirts.
+      ctx.fillStyle = d.dark;
+      ctx.fillRect(-l / 2 + 8, -w / 2 - 1, l - 24, 3);
+      ctx.fillRect(-l / 2 + 8, w / 2 - 2, l - 24, 3);
+      // Centre stripe.
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(-l / 2 + 6, -2, l - 16, 4);
+    } else if (d.body === 'fin') {
+      // Long narrow nose with a roof fin on the engine cover.
+      ctx.beginPath();
+      ctx.moveTo(-l / 2 + 4, -w / 2 + 6);
+      ctx.lineTo(l / 2 - 8, -w / 2 + 3);
+      ctx.lineTo(l / 2 + 2, -w / 6);
+      ctx.lineTo(l / 2 + 2, w / 6);
+      ctx.lineTo(l / 2 - 8, w / 2 - 3);
+      ctx.lineTo(-l / 2 + 4, w / 2 - 6);
+      ctx.quadraticCurveTo(-l / 2 - 2, 0, -l / 2 + 4, -w / 2 + 6);
+      ctx.fill();
+      // Roof fin.
+      ctx.fillStyle = d.dark;
+      ctx.beginPath();
+      ctx.moveTo(-l / 2 + 2, -3);
+      ctx.lineTo(-l / 2 + 14, 0);
+      ctx.lineTo(-l / 2 + 2, 3);
+      ctx.closePath();
+      ctx.fill();
+      // Centre stripe.
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(-l / 2 + 6, -2, l - 16, 4);
+    } else {
+      // Dart: pointed nose, swept tail — the player's sleek car.
+      ctx.beginPath();
+      ctx.moveTo(-l / 2 + 4, -w / 2 + 3);
+      ctx.lineTo(l / 2 - 12, -w / 2 + 1);
+      ctx.lineTo(l / 2, -w / 4);
+      ctx.lineTo(l / 2, w / 4);
+      ctx.lineTo(l / 2 - 12, w / 2 - 1);
+      ctx.lineTo(-l / 2 + 4, w / 2 - 3);
+      ctx.quadraticCurveTo(-l / 2 - 2, 0, -l / 2 + 4, -w / 2 + 3);
+      ctx.fill();
+      // Centre stripe.
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(-l / 2 + 6, -2, l - 16, 4);
+    }
+    // Number.
     ctx.fillStyle = '#14181d';
-    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.font = 'bold 15px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(d.number), 8, 0);
@@ -350,6 +461,21 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.fillStyle = d.dark;
     ctx.fillRect(-8, -6, 12, 3);
+    // Speed lines trailing behind a fast car: white streaks along its
+    // direction of travel, so speed reads in a still frame.
+    if (Math.abs(car.speed) > 400) {
+      const strength = Math.min(1, (Math.abs(car.speed) - 400) / 165);
+      ctx.strokeStyle = `rgba(255,255,255,${0.25 + 0.35 * strength})`;
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 3; i += 1) {
+        const ly = (i - 1) * 11;
+        const len = 26 + (i % 2) * 18 + strength * 22;
+        ctx.beginPath();
+        ctx.moveTo(-l / 2 - 8, ly);
+        ctx.lineTo(-l / 2 - 8 - len, ly);
+        ctx.stroke();
+      }
+    }
     // Boost flame.
     if (car.boostLeft > 0) {
       const flick = 14 + Math.sin(time * 40) * 6;
@@ -385,16 +511,16 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = `rgba(255,255,255,${car.bumpFlash * 3})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(car.x, car.y, 34, 0, Math.PI * 2);
+      ctx.arc(car.x, car.y, 40, 0, Math.PI * 2);
       ctx.stroke();
     }
     if (d.isPlayer) {
       const bob = Math.sin(time * 4) * 3;
       ctx.fillStyle = PALETTE.hudAccent;
       ctx.beginPath();
-      ctx.moveTo(car.x, car.y - 38 + bob);
-      ctx.lineTo(car.x - 8, car.y - 50 + bob);
-      ctx.lineTo(car.x + 8, car.y - 50 + bob);
+      ctx.moveTo(car.x, car.y - 44 + bob);
+      ctx.lineTo(car.x - 8, car.y - 58 + bob);
+      ctx.lineTo(car.x + 8, car.y - 58 + bob);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = 'rgba(20,24,28,0.6)';
@@ -554,13 +680,14 @@ export function createRenderer(canvas) {
       ctx.fillText(label, 0, 0);
       ctx.restore();
     }
-    // Speed streaks at full tilt: the frame itself shows the speed.
-    if (Math.abs(player.speed) > 430 && (screen === SCREEN_PLAY || screen === SCREEN_COVER)) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 10; i += 1) {
+    // Speed streaks at full tilt: the frame itself shows the speed, a
+    // motion blur at the edges of the picture.
+    if (Math.abs(player.speed) > 400 && (screen === SCREEN_PLAY || screen === SCREEN_COVER)) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.40)';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 16; i += 1) {
         const yy = (i * 97 + Math.floor(time * 900)) % VIEW_HEIGHT;
-        const len = 40 + (i % 3) * 26;
+        const len = 60 + (i % 3) * 36;
         ctx.beginPath();
         ctx.moveTo(14, yy);
         ctx.lineTo(14 + len, yy);
@@ -574,13 +701,13 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, time) {
-    // Dim the track well down, heaviest at the bottom where the hints sit,
-    // so no road, car or chevron ever fights the text.
-    ctx.fillStyle = 'rgba(10, 24, 34, 0.60)';
+    // Dim the track down with warm dusk, not cold night, so the golden
+    // coast still shows through behind the text.
+    ctx.fillStyle = 'rgba(38, 18, 30, 0.45)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     const shade = ctx.createLinearGradient(0, 400, 0, VIEW_HEIGHT);
-    shade.addColorStop(0, 'rgba(10, 24, 34, 0)');
-    shade.addColorStop(1, 'rgba(10, 24, 34, 0.45)');
+    shade.addColorStop(0, 'rgba(38, 18, 30, 0)');
+    shade.addColorStop(1, 'rgba(38, 18, 30, 0.30)');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 400, VIEW_WIDTH, VIEW_HEIGHT - 400);
     ctx.textAlign = 'center';
@@ -596,32 +723,51 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#eaf6ff';
     ctx.font = 'bold 24px Arial, sans-serif';
     ctx.fillText('3 laps  •  4 drivers  •  one beach circuit', VIEW_WIDTH / 2, 252);
-    // The grid, listed like a race programme.
-    panel(VIEW_WIDTH / 2 - 250, 292, 500, 190);
+    // The grid, listed like a race programme, with a small stat bar trio
+    // per driver so the cars differ on paper as well as on the road.
+    const panelX = VIEW_WIDTH / 2 - 290;
+    panel(panelX, 292, 580, 190);
+    const statX = [700, 774, 848];
+    const statName = ['SPD', 'ACC', 'GRIP'];
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#c8d2da';
+    ctx.font = 'bold 10px Arial, sans-serif';
+    statX.forEach((x, k) => ctx.fillText(statName[k], x + 30, 312));
     state.cars.forEach((car, i) => {
       const y = 292 + 34 + i * 40;
       ctx.fillStyle = car.driver.color;
-      ctx.fillRect(VIEW_WIDTH / 2 - 228, y - 14, 20, 20);
+      ctx.fillRect(panelX + 22, y - 14, 20, 20);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 19px Arial, sans-serif';
-      ctx.fillText(`${i + 1}.  ${car.driver.fullName}`, VIEW_WIDTH / 2 - 198, y + 2);
+      ctx.fillText(`${i + 1}.  ${car.driver.fullName}`, panelX + 52, y + 2);
+      const d = car.driver;
+      const vals = [
+        Math.max(0.08, Math.min(1, (d.topSpeed - 540) / 30)),
+        Math.max(0.08, Math.min(1, (d.accel - 400) / 35)),
+        Math.max(0.08, Math.min(1, (d.grip - 0.97) / 0.04)),
+      ];
+      vals.forEach((v, k) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(statX[k] + 30, y - 5, 36, 9);
+        ctx.fillStyle = d.color;
+        ctx.fillRect(statX[k] + 30, y - 5, 36 * v, 9);
+      });
     });
-    const blink = Math.sin(time * 4) > -0.2;
-    if (blink) {
-      ctx.fillStyle = '#ffd94d';
-      ctx.font = 'bold 28px Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('PRESS ENTER OR CLICK TO RACE', VIEW_WIDTH / 2, 548);
-    }
+    // The call to action never blinks out: it is always on the screen.
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PRESS ENTER OR CLICK TO RACE', VIEW_WIDTH / 2, 548);
+    // Controls in a bar of their own at the bottom, off the asphalt.
+    panel(16, 664, VIEW_WIDTH - 32, 48);
     ctx.fillStyle = '#d7e6f0';
     ctx.font = '15px Arial, sans-serif';
-    ctx.fillText('Drive: ↑ ↓ ← → or WASD   •   Nitro: SHIFT   •   Pause: P', VIEW_WIDTH / 2, 592);
-    ctx.fillText('Brake early for the hairpin. Cut the S-curves. Hug the coast.', VIEW_WIDTH / 2, 618);
+    ctx.fillText('Drive: ↑ ↓ ← → or WASD   •   Nitro: SHIFT   •   Pause: P', VIEW_WIDTH / 2, 684);
+    ctx.fillText('Brake early for the hairpin. Cut the S-curves. Hug the coast.', VIEW_WIDTH / 2, 704);
     if (state.bestMs > 0) {
       ctx.fillStyle = '#ffd94d';
       ctx.font = 'bold 16px Arial, sans-serif';
-      ctx.fillText(`BEST LAP  ${formatMs(state.bestMs)}`, VIEW_WIDTH / 2, 652);
+      ctx.fillText(`BEST LAP  ${formatMs(state.bestMs)}`, VIEW_WIDTH / 2, 646);
     }
   }
 
@@ -638,7 +784,7 @@ export function createRenderer(canvas) {
   }
 
   function drawOver(state) {
-    ctx.fillStyle = 'rgba(10, 24, 34, 0.72)';
+    ctx.fillStyle = 'rgba(38, 18, 30, 0.62)';
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94d';
@@ -648,10 +794,16 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 52px Arial, sans-serif';
     ctx.fillText(winner && winner.driver.isPlayer ? 'YOU WIN!' : `${winner ? winner.driver.name : ''} WINS`, VIEW_WIDTH / 2, 162);
-    panel(VIEW_WIDTH / 2 - 300, 196, 600, 60 + state.standings.length * 44 + 52);
+    // The standings panel: rows packed tight, the divider right under the
+    // last row, the fastest lap just under the divider — no dead space.
+    const rowStart = 196 + 38;
+    const dividerY = rowStart + (state.standings.length - 1) * 44 + 26;
+    const fastestY = dividerY + 28;
+    const panelH = fastestY + 20 - 196;
+    panel(VIEW_WIDTH / 2 - 300, 196, 600, panelH);
     ctx.textAlign = 'left';
     state.standings.forEach((car, i) => {
-      const y = 196 + 40 + i * 44;
+      const y = rowStart + i * 44;
       ctx.fillStyle = car.driver.color;
       ctx.fillRect(VIEW_WIDTH / 2 - 278, y - 15, 22, 22);
       ctx.fillStyle = '#ffffff';
@@ -665,19 +817,17 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'left';
     });
     const bestCar = [...state.cars].sort((a, b) => (a.bestLapMs || Infinity) - (b.bestLapMs || Infinity))[0];
-    // Fastest lap lives inside the panel now, under a divider, not floating
-    // outside it above the empty space it used to leave behind.
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(VIEW_WIDTH / 2 - 278, 196 + 60 + state.standings.length * 44 + 10);
-    ctx.lineTo(VIEW_WIDTH / 2 + 278, 196 + 60 + state.standings.length * 44 + 10);
+    ctx.moveTo(VIEW_WIDTH / 2 - 278, dividerY);
+    ctx.lineTo(VIEW_WIDTH / 2 + 278, dividerY);
     ctx.stroke();
     ctx.fillStyle = '#ffd94d';
     ctx.font = 'bold 19px Arial, sans-serif';
     ctx.textAlign = 'center';
     if (bestCar && bestCar.bestLapMs > 0) {
-      ctx.fillText(`FASTEST LAP  ${bestCar.driver.name}  ${formatMs(bestCar.bestLapMs)}`, VIEW_WIDTH / 2, 196 + 60 + state.standings.length * 44 + 38);
+      ctx.fillText(`FASTEST LAP  ${bestCar.driver.name}  ${formatMs(bestCar.bestLapMs)}`, VIEW_WIDTH / 2, fastestY);
     }
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 24px Arial, sans-serif';
@@ -700,11 +850,13 @@ export function createRenderer(canvas) {
     for (const car of cars) drawCar(car, time);
     ctx.restore();
     // Sunset grade: violet dusk overhead, warm gold low down, laid over the
-    // world only — the interface keeps its own colours.
+    // Sunset grade: violet dusk overhead, orange-pink in the middle, warm
+    // gold low down — strong enough to read as golden hour, not a filter.
     const grade = ctx.createLinearGradient(0, 0, 0, VIEW_HEIGHT);
-    grade.addColorStop(0, 'rgba(124, 72, 160, 0.14)');
-    grade.addColorStop(0.55, 'rgba(255, 122, 48, 0.10)');
-    grade.addColorStop(1, 'rgba(255, 166, 66, 0.20)');
+    grade.addColorStop(0, 'rgba(124, 72, 160, 0.22)');
+    grade.addColorStop(0.35, 'rgba(255, 110, 140, 0.12)');
+    grade.addColorStop(0.55, 'rgba(255, 122, 48, 0.18)');
+    grade.addColorStop(1, 'rgba(255, 166, 66, 0.30)');
     ctx.fillStyle = grade;
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     if (screen === SCREEN_TITLE) drawTitle({ ...state, bestMs }, time);

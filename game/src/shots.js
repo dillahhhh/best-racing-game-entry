@@ -7,8 +7,7 @@ import { cornerSpeed, EVENT_FINISH, PHASE_FINISHED, PHASE_RACING } from './world
 import { SCREEN_COVER, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 2;
-const COVER_SECONDS = 17.5;
-const PLAY_SECONDS = 38;
+const COVER_SECONDS = 21.3;
 const PLAY2_SECONDS = 24;
 const END_LIMIT_SECONDS = 420;
 
@@ -28,25 +27,47 @@ function autopilot(world, pace = 1.0) {
 
 /**
  * Set the world to the named scene (start, cover, play, play2 or end; any
- * other name is start) and return the screen to draw over it and the best
- * lap to show. cover is the hero frame: lap 2 on the beach straight, the
- * player easing off a touch so the pack is still in the picture; play2 is
- * a second racing moment, mid-pack through the hairpin.
+ * other name is the title screen) and return the screen to draw over it
+ * and the best lap to show. cover is the hero frame: lap 2 through the
+ * east hairpin, the pack still bunched and drifting; start is the real
+ * start — the countdown at "GO!" with the cars on the grid and the
+ * chequered line just ahead; play is the lap-2 line crossing, the
+ * chequered squares under the cars and LAP 2 on the HUD.
  */
 export function stageShot(name, world) {
   world.reset();
-  // The countdown runs first, whatever the scene.
-  for (let i = 0; i < 3.4 / STEP; i += 1) world.step(STEP, { steer: 0, throttle: false, brake: false, nitro: false });
-  if (name !== 'play' && name !== 'end' && name !== 'cover' && name !== 'play2') {
+  const idle = { steer: 0, throttle: false, brake: false, nitro: false };
+  if (name === 'start') {
+    // Stop the countdown at "GO!" (countdown just under 0.2s): the cars
+    // are still bunched on the grid — they do not move until the lights
+    // go out — and the big number is centre screen.
+    for (let i = 0; i < 181; i += 1) world.step(STEP, idle);
+    return { screen: SCREEN_PLAY, best: 0 };
+  }
+  // The countdown runs first, whatever the other scenes.
+  for (let i = 0; i < 3.4 / STEP; i += 1) world.step(STEP, idle);
+  if (name === 'play') {
+    // The lap-2 line crossing: step until the player is on lap 2, then
+    // a touch further so the chequered squares are behind the cars and
+    // the LAP 2 call is up.
+    let guard = 0;
+    while (world.state.player.lap < 2 && world.state.phase !== PHASE_FINISHED && guard++ < 60 * 60) {
+      world.step(STEP, autopilot(world, 1.0));
+    }
+    for (let i = 0; i < 0.6 / STEP; i += 1) world.step(STEP, autopilot(world, 1.0));
+    return { screen: SCREEN_PLAY, best: world.state.player.bestLapMs };
+  }
+  if (name !== 'end' && name !== 'cover' && name !== 'play2') {
     for (let i = 0; i < START_SECONDS / STEP; i += 1) {
-      world.step(STEP, { steer: 0, throttle: false, brake: false, nitro: false });
+      world.step(STEP, idle);
     }
     return { screen: SCREEN_TITLE, best: 0 };
   }
   const limit = name === 'end' ? END_LIMIT_SECONDS
-    : name === 'cover' ? COVER_SECONDS
-    : name === 'play2' ? PLAY2_SECONDS : PLAY_SECONDS;
-  const pace = name === 'cover' ? 0.94 : 1.0;
+    : name === 'cover' ? COVER_SECONDS : PLAY2_SECONDS;
+  // The end scene's pilot runs a touch off the pace, so it finishes
+  // mid-field and the results screen shows a real fight, not a procession.
+  const pace = name === 'cover' ? 0.94 : name === 'end' ? 0.93 : 1.0;
   for (let i = 0; i < limit / STEP; i += 1) {
     // The end scene's pilot is a hurried one: it brakes late, so it finishes
     // mid-field and the results screen shows a real fight.
