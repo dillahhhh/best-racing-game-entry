@@ -126,11 +126,13 @@ function frame(now) {
   // The status line under the canvas, for screen readers and the curious.
   const player = world.state.player;
   const phase = world.state.phase;
-  status.textContent = phase === PHASE_COUNTDOWN
-    ? 'Sunset Coast GP — lights out in a moment…'
-    : phase === PHASE_FINISHED
-      ? `Race over — P${player.position || 4}, best lap ${renderer.formatMs(player.bestLapMs)}`
-      : `Lap ${Math.min(player.lap, 3)}/3 — P${player.position || 4} — ${Math.round(Math.abs(player.speed) * 0.62)} km/h`;
+  status.textContent = screen === SCREEN_TITLE
+    ? 'Sunset Coast GP — press Enter or click to race.'
+    : phase === PHASE_COUNTDOWN
+      ? 'Sunset Coast GP — lights out in a moment…'
+      : phase === PHASE_FINISHED
+        ? `Race over — P${player.position || 4}, best lap ${renderer.formatMs(player.bestLapMs)}`
+        : `Lap ${Math.min(player.lap, 3)}/3 — P${player.position || 4} — ${Math.round(Math.abs(player.speed) * 0.62)} km/h`;
   input.endFrame();
   requestAnimationFrame(frame);
 }
